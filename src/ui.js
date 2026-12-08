@@ -1,5 +1,5 @@
 /* ================= SETTINGS / INPUT / HUD / LOOP ================= */
-const DEFAULTS={touchMode:'auto',joyMode:'float',touchAlpha:.85,touchLayout:null,binds:null,primary:1,valSens:.4,pcDpi:800,devDpi:0,touchSens:1,aim:'medium',turnUrl:'',turnUser:'',turnPass:'',fov:103,vol:.7,xc:'#2dffc8',xlen:6,xthick:2,xgap:4,xout:true,xdot:false,xdyn:true,diff:'normal',shadows:'high',scale:1,fps:true};
+const DEFAULTS={name:'',touchMode:'auto',joyMode:'float',touchAlpha:.85,touchLayout:null,binds:null,primary:1,valSens:.4,pcDpi:800,devDpi:0,touchSens:1,aim:'medium',turnUrl:'',turnUser:'',turnPass:'',fov:103,vol:.7,xc:'#2dffc8',xlen:6,xthick:2,xgap:4,xout:true,xdot:false,xdyn:true,diff:'normal',shadows:'high',scale:1,fps:true};
 let SETTINGS={...DEFAULTS};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem('clutch.settings')||'{}'));}catch(e){}
 function saveSettings(){try{localStorage.setItem('clutch.settings',JSON.stringify(SETTINGS));}catch(e){}}
@@ -90,9 +90,9 @@ function handleEvents(){const me=Game.fighters[0];
     switch(e.type){
       case'shot':{if(!e.quiet)SFX.shot(e.kind,sp);const from=mine?(p.ads>.55?V.add(CAM.pos,V.add(M4.dir(CAM.camM,[0,-.08,-.5]),[0,0,0])):localMuzzleWorld()):(p.muzzle3||[p.x,p.y+1.4,p.z]);const big=e.kind==='lance';
         Game.fx.tracers.push({a:from,b:e.end,life:big?.25:e.kind==='scatter'?.07:.09,max:big?.25:e.kind==='scatter'?.07:.09,col:hexRGB(TEAMS[p.team].accent),w:big?2.2:e.kind==='scatter'?.6:1});if(mine&&!e.quiet)CAM.shake=Math.min(1,CAM.shake+(big||e.kind==='scatter'?.4:.12));break;}
-      case'hit':if(mine){UI.hit={t:.28,kind:e.kill?'kill':e.part};SFX.hit(e.part==='head');UI.pops.push({txt:(e.wallbang?'WALLBANG ':'')+(e.part==='head'?'HEADSHOT ':'')+e.dmg,t:.9,head:e.part==='head'||e.wallbang});if(e.kill){SFX.kill();UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});}}break;
-      case'killConfirm':SFX.kill();UI.hit={t:.3,kind:'kill'};UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});break;
-      case'hurt':if(e.o.team===0){SFX.hurt();UI.flash=.35;CAM.shake=Math.min(1,CAM.shake+.35);UI.dmgInd.push({x:e.src.x,z:e.src.z,t:1.4});}break;
+      case'hit':if(mine){CAREER.hit(e);UI.hit={t:.28,kind:e.kill?'kill':e.part};SFX.hit(e.part==='head');UI.pops.push({txt:(e.wallbang?'WALLBANG ':'')+(e.part==='head'?'HEADSHOT ':'')+e.dmg,t:.9,head:e.part==='head'||e.wallbang});if(e.kill){SFX.kill();UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});}}break;
+      case'killConfirm':CAREER.kill(e.head);SFX.kill();UI.hit={t:.3,kind:'kill'};UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});break;
+      case'hurt':if(e.o.team===0){CAREER.hurt(e.dmg);SFX.hurt();UI.flash=.35;CAM.shake=Math.min(1,CAM.shake+.35);UI.dmgInd.push({x:e.src.x,z:e.src.z,t:1.4});}break;
       case'step':SFX.step(sp||{gain:1,pan:0,lp:20000},mine);break;
       case'land':if(mine)SFX.land();break;
       case'jump':if(mine)SFX.jump();break;
@@ -102,16 +102,16 @@ function handleEvents(){const me=Game.fighters[0];
       case'recharge':if(mine)SFX.recharge(ITEMS[p.slot].recharge||1);break;
       case'recharged':if(mine)SFX.recharged();break;
       case'empty':if(mine)SFX.empty();break;
-      case'roundStart':{INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;UI.lastCount=-1;const ms=matchState(),sc=Game.score[0]+' – '+Game.score[1];
+      case'roundStart':{CAREER.roundStart();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;UI.lastCount=-1;const ms=matchState(),sc=Game.score[0]+' – '+Game.score[1];
         if(ms.sudden){banner('SUDDEN DEATH','NEXT ROUND WINS THE MATCH • '+sc,'gold',3);SFX.matchPoint();}
         else if(ms.mp[0]||ms.mp[1]){banner('MATCH POINT',(ms.mp[0]&&ms.mp[1]?'BOTH SIDES':ms.mp[0]?'ONE ROUND FROM VICTORY':TEAMS[1].name+' IS ONE ROUND FROM VICTORY')+' • '+sc,'gold',3);SFX.matchPoint();}
         else if(ms.ot){banner(Game.score[0]===12&&Game.score[1]===12?'OVERTIME':'OVERTIME • ROUND '+Game.round,'WIN BY TWO • '+sc,'gold',3);SFX.matchPoint();}
         else banner('ROUND '+Game.round,'FIRST TO '+TO_WIN+' • '+sc,'neutral',2.2);break;}
       case'loadout':if(mine)SFX.equip();break;
       case'go':banner('ENGAGE','','neutral',.8);SFX.beep(true);break;
-      case'roundEnd':{const w=e.win,why=e.why==='time'?'TIME EXPIRED • MORE HP + SHIELD WINS':(w===0?'OPPONENT ELIMINATED':'YOU WERE ELIMINATED');
+      case'roundEnd':{CAREER.roundEnd(e);const w=e.win,why=e.why==='time'?'TIME EXPIRED • MORE HP + SHIELD WINS':(w===0?'OPPONENT ELIMINATED':'YOU WERE ELIMINATED');
         if(w<0)banner('ROUND DRAW','TIME EXPIRED • EQUAL HP','neutral',3);else banner(w===0?'ROUND WON':'ROUND LOST',why,w===0?'win':'loss',3);SFX.round(w===0);break;}
-      case'match':{const s=Game.fighters[0].stats,acc=s.shots?Math.round(s.hits/s.shots*100):0,hs=s.hits?Math.round(s.heads/s.hits*100):0;
+      case'match':{CAREER.finish(e.win===0?'win':'loss');const s=Game.fighters[0].stats,acc=s.shots?Math.round(s.hits/s.shots*100):0,hs=s.hits?Math.round(s.heads/s.hits*100):0;
         banner(e.win===0?'VICTORY':'DEFEAT',`${Game.score[0]} – ${Game.score[1]} • K ${s.kills} / D ${s.deaths} • ACC ${acc}% • HS ${hs}%`,e.win===0?'win':'loss',99);
         setTimeout(()=>{if(document.pointerLockElement)document.exitPointerLock();else showMenu(true);},2600);break;}
     }}
@@ -199,11 +199,13 @@ function boot(){try{R=new Renderer($('gl'));}catch(e){showError(e);return;}
   UI.markLo=markLo;
   $('host').onclick=()=>NET.host();$('join').onclick=()=>NET.join($('joincode').value);$('joincode').addEventListener('keydown',e=>{if(e.key==='Enter')NET.join($('joincode').value);});
   $('leave').onclick=()=>NET.leave();$('copylink').onclick=()=>{const u=NET.inviteLink();try{navigator.clipboard.writeText(u);}catch(e){}$('copylink').textContent='Link copied!';setTimeout(()=>$('copylink').textContent='Copy invite link',1500);};
-  NET.ui();
+  NET.ui();CLOUD.on(renderSocial);CLOUD.on(()=>{if($('t-career').classList.contains('show')&&!CAREER.viewUid)renderCareer();});renderSocial();CLOUD.init().then(renderSocial);
+  $('acct').onclick=()=>{if(document.pointerLockElement)document.exitPointerLock();showMenu(true);openTab('t-friends');};
+  for(const b of document.querySelectorAll('.tabs button'))b.addEventListener('click',()=>{if(b.dataset.t==='t-career')renderCareer();if(b.dataset.t==='t-friends')renderSocial();});
   const iceP=(location.search.match(/[?&]ice=([A-Za-z0-9+/_-]+)/)||[])[1];if(iceP){try{NET.extraIce=JSON.parse(decodeURIComponent(escape(atob(iceP.replace(/-/g,'+').replace(/_/g,'/')))));}catch(e){}}
   $('diagbtn').onclick=()=>NET.diagnose();
   const rm=(location.search.match(/[?&]room=([A-Za-z0-9]{6})/)||[])[1];if(rm){$('joincode').value=rm.toUpperCase();document.querySelector('.tabs button[data-t="t-online"]').click();NET.join(rm);}
   showMenu(true);$('loading').style.display='none';
-  window.CLUTCH={Game,MAP,AI,INPUT,SETTINGS,simulate,resetMatch,playerInput,consumeEdges,CAM,R,NET,TOUCH};
+  window.CLUTCH={Game,MAP,AI,INPUT,SETTINGS,simulate,resetMatch,playerInput,consumeEdges,CAM,R,NET,TOUCH,CLOUD,CAREER};
   startBgTicker();requestAnimationFrame(frame);}
 window.addEventListener('load',boot);

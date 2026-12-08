@@ -1,0 +1,42 @@
+rules_version = '2';
+// CLUTCH: Firestore security rules. Paste into Firebase console > Firestore Database > Rules > Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // username -> uid lookup, claimed once at sign-up and never changed
+    match /usernames/{name} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && name == request.resource.data.name.lower()
+        && name.matches('^[a-z0-9_]{3,16}$');
+      allow update, delete: if false;
+    }
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid;
+      allow delete: if false;
+
+      // career: anyone signed in can view it (friends' careers), only you can add to it
+      match /matches/{matchId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && request.auth.uid == uid;
+        allow update, delete: if false;
+      }
+      // friend list: you manage yours; accepting a request also writes you into theirs
+      match /friends/{friendUid} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create, delete: if request.auth != null && (request.auth.uid == uid || request.auth.uid == friendUid);
+        allow update: if false;
+      }
+      // incoming friend requests and match invites: written by the sender, read and cleared by you
+      match /requests/{fromUid} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == fromUid && fromUid != uid;
+      }
+      match /invites/{fromUid} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == fromUid && fromUid != uid;
+      }
+    }
+  }
+}

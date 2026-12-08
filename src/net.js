@@ -45,14 +45,14 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
         room:'The room exists but no direct link could be made. Your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.',
         ice:'Still trying to open a direct link. Your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.'}[this.stg]||'Still not connected.';
       this.fail(m+' Press “Test my network” for details.');},20000);
-    if(this.local){this.openBC();this.send({t:'hello',v:3});return;}
+    if(this.local){this.openBC();this.send({t:'hello',v:3,name:CLOUD.name(),uid:CLOUD.user&&CLOUD.user.uid});return;}
     try{await this.loadLib();}catch(e){this.fail(e.message);this.role=null;this.ui();return;}
     this.stage('server','Contacting the matchmaking server…');
     const p=this.peer=new Peer({config:{iceServers:this.ice()},debug:1});
     p.on('open',()=>{this.stage('room','Looking for room '+code+'…');this.attach(p.connect(this.peerId(code),{reliable:true,serialization:'json'}));});
     p.on('error',e=>this.err(e));},
   openBC(){this.bc=new BroadcastChannel('clutch-'+this.code);this.bc.onmessage=e=>{if(e.data._from!==this.role)this.onMsg(e.data);};},
-  attach(c){this.conn=c;c.on('open',()=>{if(this.role==='guest')this.send({t:'hello',v:3});});c.on('data',d=>this.onMsg(d));c.on('close',()=>this.closed());c.on('error',e=>this.err(e));
+  attach(c){this.conn=c;c.on('open',()=>{if(this.role==='guest')this.send({t:'hello',v:3,name:CLOUD.name(),uid:CLOUD.user&&CLOUD.user.uid});});c.on('data',d=>this.onMsg(d));c.on('close',()=>this.closed());c.on('error',e=>this.err(e));
     const watch=()=>{if(this.conn!==c)return;const pc=c.peerConnection;if(!pc)return setTimeout(watch,200);pc.addEventListener('iceconnectionstatechange',()=>{const st=pc.iceConnectionState;
       if(st==='checking')this.stage('ice','Room found: opening a direct connection…');
       if(st==='failed'){this.failed=false;this.fail('Direct connection failed: '+(this.hasRelay()?'even the TURN relay could not be reached. Check the relay details, or try another network.':'your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.'));}
@@ -72,18 +72,19 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
     let verdict=types.has('relay')?'Good: online play should work from this network.':types.has('srflx')?'Direct play works on most home networks, but school/strict Wi-Fi usually needs a TURN relay.':'Online play will fail on this network without a TURN relay.';
     out.innerHTML=lines.join('')+`<div class="verdict">${verdict}</div>`;},
   send(m){if(this.bc)this.bc.postMessage({...m,_from:this.role});else if(this.conn&&this.conn.open){try{this.conn.send(m);}catch(e){}}},
-  leave(silent){if(this.connected)this.send({t:'bye'});clearTimeout(this.jt);try{this.conn&&this.conn.close();}catch(e){}try{this.peer&&this.peer.destroy();}catch(e){}try{this.bc&&this.bc.close();}catch(e){}
+  leave(silent){if(this.connected){this.send({t:'bye'});if(CAREER.cur&&Game.mode==='online'&&Game.phase!=='match')CAREER.finish('abandoned');}clearTimeout(this.jt);try{this.conn&&this.conn.close();}catch(e){}try{this.peer&&this.peer.destroy();}catch(e){}try{this.bc&&this.bc.close();}catch(e){}
     const was=this.connected;this.conn=this.peer=this.bc=null;this.stg='';this.connected=false;this.role=null;this.buf=[];
     if(Game.mode==='online'){Game.mode='bot';TEAMS[1].name='BOT';Game.phase='menu';Game.fighters=[makeFighter(0),makeFighter(1)];AI.reset();if(document.pointerLockElement)document.exitPointerLock();showMenu(true);}
     if(!silent)this.status(was?'Left the room.':'','');this.ui();},
-  closed(){if(!this.role)return;const was=this.connected;this.leave(true);this.status(was?'Your opponent disconnected.':'Connection closed.','bad');if(was)banner('OPPONENT LEFT','THE MATCH HAS ENDED','neutral',4);},
-  begin(){Game.mode='online';TEAMS[1].name='RIVAL';Game.winner=-1;Game.score=[0,0];Game.feed=[];this.buf=[];this.lastRecv=performance.now();clearTimeout(this.jt);
+  closed(){if(!this.role)return;const was=this.connected;if(was&&CAREER.cur&&Game.phase!=='match')CAREER.finish('abandoned');this.leave(true);this.status(was?'Your opponent disconnected.':'Connection closed.','bad');if(was)banner('OPPONENT LEFT','THE MATCH HAS ENDED','neutral',4);},
+  setPeer(m){this.peerName=String(m.name||'Rival').replace(/[^A-Za-z0-9_ ]/g,'').slice(0,16)||'Rival';this.peerUid=m.uid||null;},
+  begin(){Game.mode='online';TEAMS[1].name=(this.peerName||'Rival').toUpperCase().slice(0,12);CAREER.cur=null;Game.winner=-1;Game.score=[0,0];Game.feed=[];this.buf=[];this.lastRecv=performance.now();clearTimeout(this.jt);
     this.status(this.role==='host'?'Player joined! Press DROP IN to play.':'Connected! Press DROP IN to play.','good');this.ui();},
-  startMatch(){if(this.role!=='host'||!this.connected)return;const was=Game.phase!=='menu'&&!UI.paused;this.begin();this.send({t:'start'});resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;if(was)banner('PLAYER JOINED','ONLINE MATCH STARTING','win',2.2);SFX.round(true);},
+  startMatch(){if(this.role!=='host'||!this.connected)return;const was=Game.phase!=='menu'&&!UI.paused;this.begin();this.send({t:'start',name:CLOUD.name(),uid:CLOUD.user&&CLOUD.user.uid});resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;if(was)banner('PLAYER JOINED','ONLINE MATCH STARTING','win',2.2);SFX.round(true);},
   onMsg(m){this.lastRecv=performance.now();const host=this.role==='host',G2=Game;
     switch(m.t){
-      case'hello':if(!host||this.connected)return;this.connected=true;this.startMatch();break;
-      case'start':if(host)return;this.connected=true;this.begin();Game.round=1;Game.fighters=[makeFighter(0,1),makeFighter(1,0)];for(const f of Game.fighters)f.stats={kills:0,deaths:0,shots:0,hits:0,heads:0,dmg:0};Game.phase='countdown';break;
+      case'hello':if(!host||this.connected)return;this.connected=true;this.setPeer(m);this.startMatch();break;
+      case'start':if(host)return;this.connected=true;this.setPeer(m);this.begin();Game.round=1;Game.fighters=[makeFighter(0,1),makeFighter(1,0)];for(const f of Game.fighters)f.stats={kills:0,deaths:0,shots:0,hits:0,heads:0,dmg:0};Game.phase='countdown';break;
       case'full':this.status('That room already has two players.','bad');this.leave(true);break;
       case's':this.buf.push({t:performance.now(),s:m});if(this.buf.length>60)this.buf.shift();break;
       case'shot':{const r=G2.fighters[1];if(!r||Game.mode!=='online')break;r.flash=.06;r.kick=Math.min(1.4,(r.kick||0)+1);emit({type:'shot',p:r,end:m.end,hit:m.hit,kind:m.kind,quiet:m.q});
@@ -94,7 +95,7 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
       case'roundStart':if(!host){Game.round=m.round;Game.score=[m.score[1],m.score[0]];Game.winner=-1;startRound();}break;
       case'roundEnd':if(!host){Game.phase='end';Game.phaseT=3.2;Game.score=[m.score[1],m.score[0]];const w=m.win===-1?-1:(m.win==='guest'?0:1);Game.roundResult={win:w,why:m.why};emit({type:'roundEnd',win:w,why:m.why});}break;
       case'kill':if(!host){const k=m.killer==='guest'?0:1;Game.feed.unshift({k,v:1-k,head:m.head,item:m.item,t:Game.time});Game.feed.length=Math.min(5,Game.feed.length);
-        const v=G2.fighters[1-k];if(v.alive){v.alive=false;v.deathT=0;v.hp=0;v.shield=0;}if(k===0){G2.fighters[0].stats.kills++;emit({type:'killConfirm'});}else G2.fighters[0].stats.deaths++;}break;
+        const v=G2.fighters[1-k];if(v.alive){v.alive=false;v.deathT=0;v.hp=0;v.shield=0;}if(k===0){G2.fighters[0].stats.kills++;emit({type:'killConfirm',head:m.head});}else G2.fighters[0].stats.deaths++;}break;
       case'match':if(!host){Game.phase='match';Game.winner=m.win==='guest'?0:1;emit({type:'match',win:Game.winner});}break;
       case'bye':this.closed();break;}},
   applyGame(m){const me=Game.fighters[0],r=Game.fighters[1];
