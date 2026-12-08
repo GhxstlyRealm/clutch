@@ -20,6 +20,9 @@ const SFX={ctx:null,master:null,noise:null,vol:.7,
     return{pan:-Math.sin(rel)*.85,gain:1/(1+dist/7)*(occluded?.55:1),lp:occluded?1400:Math.max(2500,18000-dist*400)};},
   shot(kind,sp){const v=sp?sp.gain:1,pan=sp?sp.pan:0,lp=sp?sp.lp:20000;
     if(kind==='rifle'){this.hiss(.11,{vol:.45*v,bp:2200,q:.8,bp2:600,pan,lp});this.tone(170,.1,{type:'sine',vol:.55*v,f2:55,pan,lp});this.tone(1300,.07,{type:'sawtooth',vol:.07*v,f2:320,pan,lp:Math.min(lp,5000)});this.tone(2600,.04,{type:'square',vol:.03*v,f2:1800,pan,lp});}
+    else if(kind==='lance'){this.hiss(.5,{vol:.6*v,bp:1200,q:.5,bp2:200,pan,lp});this.tone(110,.45,{vol:.8*v,f2:35,pan,lp});this.tone(2400,.25,{type:'sawtooth',vol:.08*v,f2:300,pan,lp:Math.min(lp,6000)});this.tone(700,.6,{type:'sine',vol:.08*v,f2:1400,pan,lp,delay:.05});}
+    else if(kind==='scatter'){this.hiss(.28,{vol:.7*v,bp:900,q:.4,bp2:250,pan,lp});this.tone(90,.25,{vol:.7*v,f2:40,pan,lp});this.hiss(.08,{vol:.15*v,bp:2500,q:2,pan,lp,delay:.45});this.tone(380,.05,{type:'square',vol:.05*v,pan,lp,delay:.5});}
+    else if(kind==='wasp'){this.hiss(.07,{vol:.32*v,bp:3000,q:.9,bp2:1200,pan,lp});this.tone(230,.06,{vol:.35*v,f2:90,pan,lp});this.tone(1800,.05,{type:'sawtooth',vol:.05*v,f2:600,pan,lp:Math.min(lp,5000)});}
     else{this.hiss(.09,{vol:.35*v,bp:3200,q:1,bp2:900,pan,lp});this.tone(260,.08,{vol:.4*v,f2:90,pan,lp});this.tone(2100,.09,{type:'triangle',vol:.1*v,f2:700,pan,lp});}},
   hit(head){if(head){this.tone(1900,.16,{type:'triangle',vol:.22});this.tone(2850,.2,{type:'sine',vol:.14,delay:.015});}else this.tone(1350,.06,{type:'triangle',vol:.16,f2:1100});},
   kill(){[880,1320,1760].forEach((f,i)=>this.tone(f,.22,{type:'triangle',vol:.16,delay:i*.06}));},
@@ -34,5 +37,6 @@ const SFX={ctx:null,master:null,noise:null,vol:.7,
   empty(){this.tone(1800,.03,{type:'square',vol:.06});},
   beep(hi){this.tone(hi?1320:880,hi?.25:.1,{type:'triangle',vol:.15});},
   round(win){const s=win?[523,659,784,1046]:[392,330,262,196];s.forEach((f,i)=>this.tone(f,.35,{type:'triangle',vol:.14,delay:i*.09}));},
+  matchPoint(){[523,659,784].forEach((f,i)=>this.tone(f,.5,{type:'triangle',vol:.12,delay:i*.12}));this.tone(1046,.9,{type:'sine',vol:.1,delay:.36});},
   dashReady(){this.tone(1600,.05,{type:'sine',vol:.05});},
 };

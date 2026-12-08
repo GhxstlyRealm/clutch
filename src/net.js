@@ -86,9 +86,9 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
       case'start':if(host)return;this.connected=true;this.begin();Game.round=1;Game.fighters=[makeFighter(0,1),makeFighter(1,0)];for(const f of Game.fighters)f.stats={kills:0,deaths:0,shots:0,hits:0,heads:0,dmg:0};Game.phase='countdown';break;
       case'full':this.status('That room already has two players.','bad');this.leave(true);break;
       case's':this.buf.push({t:performance.now(),s:m});if(this.buf.length>60)this.buf.shift();break;
-      case'shot':{const r=G2.fighters[1];if(!r||Game.mode!=='online')break;r.flash=.06;r.kick=Math.min(1.4,(r.kick||0)+1);emit({type:'shot',p:r,end:m.end,hit:m.hit,kind:m.kind});
-        if(!m.hit&&m.n)spawnImpact(m.end,m.n,hexRGB(TEAMS[1].accent));break;}
-      case'hit':if(host&&Game.phase==='live'){const me=G2.fighters[0],r=G2.fighters[1];if(me.alive&&r.alive&&['head','body','leg'].includes(m.part)){applyDamage(me,clamp(+m.dmg||0,0,160),r,m.part);spawnBurst(V.add([me.x,me.y,me.z],[0,1.2,0]),hexRGB(TEAMS[1].accent),6,2.5);this.sendGame();}}break;
+      case'shot':{const r=G2.fighters[1];if(!r||Game.mode!=='online')break;r.flash=.06;r.kick=Math.min(1.4,(r.kick||0)+1);emit({type:'shot',p:r,end:m.end,hit:m.hit,kind:m.kind,quiet:m.q});
+        if(!m.hit&&m.n)spawnImpact(m.end,m.n,hexRGB(TEAMS[1].accent),m.q);break;}
+      case'hit':if(host&&Game.phase==='live'){const me=G2.fighters[0],r=G2.fighters[1];if(me.alive&&r.alive&&['head','body','leg'].includes(m.part)){applyDamage(me,clamp(+m.dmg||0,0,260),r,m.part);spawnBurst(V.add([me.x,me.y,me.z],[0,1.2,0]),hexRGB(TEAMS[1].accent),6,2.5);this.sendGame();}}break;
       case'dmg':if(!host){emit({type:'hurt',o:G2.fighters[0],src:{x:m.x,z:m.z},dmg:m.dmg});}break;
       case'g':if(!host)this.applyGame(m);break;
       case'roundStart':if(!host){Game.round=m.round;Game.score=[m.score[1],m.score[0]];Game.winner=-1;startRound();}break;
@@ -122,7 +122,7 @@ function simulateOnline(dt,pin){Game.time+=dt;const me=Game.fighters[0],rm=Game.
   for(const f of Game.fighters)if(!f.alive)f.deathT+=dt;
   NET.applyRemote(rm,dt);
   const look={...NO_INPUT,yaw:pin.yaw,pitch:pin.pitch,crouch:pin.crouch};
-  if(Game.phase==='countdown'){Game.phaseT-=dt;physics(me,look,dt);equipment(me,{slot:pin.slot,lastSlot:pin.lastSlot},dt);
+  if(Game.phase==='countdown'){Game.phaseT-=dt;physics(me,look,dt);if(pin.loadout)cycleLoadout(me);equipment(me,{slot:pin.slot,lastSlot:pin.lastSlot},dt);
     if(host&&Game.phaseT<=0){Game.phase='live';emit({type:'go'});NET.sendGame();}}
   else if(Game.phase==='live'){Game.clock=Math.max(0,Game.clock-dt);
     if(me.alive){physics(me,pin,dt);equipment(me,pin,dt);}else physics(me,{...NO_INPUT,yaw:me.yaw,pitch:me.pitch},dt);

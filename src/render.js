@@ -47,12 +47,12 @@ function renderFrame(dt,now){const gl=R.gl,cv=R.canvas,me=Game.fighters[0],bot=G
   let eye=[me.x,me.y+eyeH(me)-VM.land*.06,me.z],yaw=me.yaw+me.recY,pitch=me.pitch+me.recP,roll=0;
   if(!me.alive){const k=easeOut(me.deathT/.7);eye[1]=lerp(eye[1],me.y+.35,k);roll=.35*k;pitch=lerp(pitch,-.25,k);}
   CAM.shake=Math.max(0,CAM.shake-dt*3);const sh=CAM.shake*CAM.shake*.02;yaw+=(Math.random()-.5)*sh;pitch+=(Math.random()-.5)*sh;
-  CAM.pos=eye;const hf=(SETTINGS.fov+CAM.fovKick)*Math.PI/180;CAM.vfov=2*Math.atan(Math.tan(hf/2)/CAM.aspect);
+  CAM.pos=eye;const hf=(lerp(SETTINGS.fov,32,me.ads||0)+CAM.fovKick)*Math.PI/180;CAM.vfov=2*Math.atan(Math.tan(hf/2)/CAM.aspect);
   CAM.camM=M4.chain(M4.T(...eye),M4.RY(yaw),M4.RX(pitch),M4.RZ(roll));const view=M4.rinv(CAM.camM);
   CAM.VP=M4.mul(M4.persp(CAM.vfov,CAM.aspect,.04,220),view);
   CAM.vmVP=M4.mul(M4.persp(58*Math.PI/180,CAM.aspect,.01,8),view);
   // viewmodel pose (needed for muzzle position before tracers are built)
-  const vm=me.alive&&Game.phase!=='match'?vmDraws(me,CAM.camM,dt,now):null;lastVm=vm;
+  let vm=me.alive&&Game.phase!=='match'?vmDraws(me,CAM.camM,dt,now):null;lastVm=vm;if(vm&&(me.ads||0)>.55)vm=null;
   // lights from muzzle flashes
   FRAME_LIGHTS=[];if(me.flash>0&&vm)FRAME_LIGHTS.push({p:vm.muzzle,i:me.flash/.06*1.6,c:hexRGB(TEAMS[0].accent)});
   const botDraws=charDraws(bot,now);if(bot.flash>0&&bot.muzzle3)FRAME_LIGHTS.push({p:bot.muzzle3,i:bot.flash/.06*1.6,c:hexRGB(TEAMS[1].accent)});
@@ -77,7 +77,7 @@ function renderFrame(dt,now){const gl=R.gl,cv=R.canvas,me=Game.fighters[0],bot=G
   // decals + additive fx
   const fx=Game.fx;for(const d of fx.decals){const a=Math.min(1,d.life/1.5);fxDecal(d.p,d.n,d.size,[1,1,1,.85*a]);}flushFx(CAM.VP,TEX.scorch,false);
   for(const d of fx.decals){const k=d.life/d.max;if(k>.6){const a=(k-.6)/.4;fxDecal(V.add(d.p,V.mul(d.n,.002)),d.n,d.size*.8,[d.col[0],d.col[1],d.col[2],a]);}}
-  for(const t of fx.tracers){const a=t.life/t.max;fxBeam(t.a,t.b,.09,[t.col[0],t.col[1],t.col[2],.45*a],eye);fxBeam(t.a,t.b,.025,[1,1,1,.95*a],eye);}
+  for(const t of fx.tracers){const a=t.life/t.max;const w=t.w||1;fxBeam(t.a,t.b,.09*w,[t.col[0],t.col[1],t.col[2],.45*a],eye);fxBeam(t.a,t.b,.025*w,[1,1,1,.95*a],eye);}
   for(const q of fx.parts){const a=q.life/q.max;if(q.streak){const tail=V.sub(q.p,V.mul(q.v,.035));fxBeam(q.p,tail,q.size,[q.col[0],q.col[1],q.col[2],a],eye);}
     else if(q.smoke){}else fxBill(q.p,q.size*(1.4-a*.4),[q.col[0],q.col[1],q.col[2],a]);}
   if(bot.flash>0&&bot.muzzle3){const a=bot.flash/.06,c=hexRGB(TEAMS[1].accent);fxBill(bot.muzzle3,.22*a+.08,[c[0],c[1],c[2],.9*a],Math.random()*3);fxBill(bot.muzzle3,.08,[1,1,1,a]);}

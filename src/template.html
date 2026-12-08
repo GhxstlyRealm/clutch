@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLUTCH 3.1 • Solace</title>
+<title>CLUTCH 3.2 • Solace</title>
 <link rel="icon" href="data:,"><meta name="theme-color" content="#0b1118"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{--you:#36e8d0;--bot:#ff4d5e;--ink:#eef3f6;--dim:#8fa2b3;--panel:rgba(10,16,24,.72);--line:rgba(255,255,255,.12)}
@@ -120,28 +120,43 @@ body.touch #feed{top:96px;transform:scale(.8);transform-origin:top right}body.to
 body.touch #botstat{top:56px;transform:translateX(-50%) scale(.8)}body.touch #banner .big{font-size:34px;letter-spacing:8px}
 @media (orientation:portrait){body.touch.playing #rotate{display:flex;position:absolute;inset:0;z-index:30;background:#0b1118;align-items:center;justify-content:center;color:var(--ink);letter-spacing:3px;text-align:center;padding:20px}}
 @media (max-width:900px){#menu{padding:3%;gap:3%;flex-direction:column}.mleft{flex:none}.logo{font-size:40px}#settings,.online{grid-template-columns:1fr}#settings h4,.dpibox,.online .note,#netstatus,.netrow,#diag{grid-column:1}.set{grid-template-columns:1fr auto 48px}}
+
+.scorebar .team.mp{color:#ffd166!important;border-bottom-color:#ffd166!important;text-shadow:0 0 14px rgba(255,209,102,.8);background:linear-gradient(0deg,rgba(255,209,102,.22),transparent)}
+#roundno.gold{color:#ffd166;font-weight:700}
+#banner.gold .big{color:#ffd166;text-shadow:0 0 28px rgba(255,209,102,.7)}
+#loadout{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);display:none;text-align:center;pointer-events:auto}
+body.buy #loadout{display:block}.lohead{font-size:11px;letter-spacing:3px;color:var(--dim);margin-bottom:6px}.lohead i{font-style:normal;color:#ffd166;margin-left:8px}
+.locards{display:flex;gap:6px}.locards div{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 14px;font-weight:800;letter-spacing:2px;font-size:13px;color:var(--dim)}
+.locards div.on{color:#071015;background:var(--you);border-color:var(--you)}
+.lo{margin:12px 0 4px}.lotitle{font-size:11px;letter-spacing:3px;color:var(--dim);margin-bottom:6px}#lopick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#lopick button{background:#16212d;border:1px solid var(--line);color:var(--ink);border-radius:4px;padding:8px 4px;display:flex;flex-direction:column;gap:2px;align-items:center}
+#lopick button b{letter-spacing:2px;font-size:12px}#lopick button span{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+#lopick button.on{border-color:var(--you);background:rgba(54,232,208,.15)}#lopick button.on b{color:var(--you)}#lorole{font-size:12px;color:var(--dim);margin-top:5px;min-height:16px}
+.tads{right:20%;bottom:48%;width:58px;height:58px;display:none}body.sniper .tads{display:block}
+body.touch #loadout{bottom:auto;top:30%}
 </style>
 </head>
 <body>
 <main>
-<header><h1>CLUTCH<small>3.1</small></h1><span class="tag">Solace courtyard • vs bot or online • first to 13</span></header>
+<header><h1>CLUTCH<small>3.2</small></h1><span class="tag">Solace courtyard • vs bot or online • first to 13</span></header>
 <div id="stage">
   <canvas id="gl"></canvas>
   <canvas id="ov" tabindex="0"></canvas>
   <div id="hud" class="dim">
-    <div class="scorebar"><div class="team you"><span class="lbl">YOU</span><span id="s0">0</span></div><div class="mid"><div id="clock">1:40</div><div id="roundno">ROUND 1</div></div><div class="team bot"><span id="s1">0</span><span class="lbl" id="lbl1">BOT</span></div></div>
+    <div class="scorebar"><div class="team you" id="sb0"><span class="lbl">YOU</span><span id="s0">0</span></div><div class="mid"><div id="clock">1:40</div><div id="roundno">ROUND 1</div></div><div class="team bot" id="sb1"><span id="s1">0</span><span class="lbl" id="lbl1">BOT</span></div></div>
     <div id="botstat"></div>
     <div class="vitals"><div class="vital" id="hpbox"><div class="num" id="hp">100</div><div class="cap">Health</div><div class="bar"><i id="hpb"></i></div></div>
       <div class="vital sh"><div class="num" id="sh">50</div><div class="cap">Shield</div><div class="bar"><i id="shb"></i></div></div></div>
     <div class="equip" id="equipbox"><div id="itemname"></div><div class="energy"><span id="ammo">25</span><span id="ammomax">/ 25</span></div><div class="cellbar"><i id="cellb"></i></div><div id="status"></div>
-      <div id="slots"><span data-s="1">1 VANTA</span><span data-s="2">2 SPARK</span><span data-s="3">3 GLIDE</span></div></div>
+      <div id="slots"><span data-s="1" id="slot1lbl">1 VANTA</span><span data-s="2">2 SPARK</span><span data-s="3">3 GLIDE</span></div></div>
     <div id="feed"></div>
+    <div id="loadout"><div class="lohead">LOADOUT <kbd>B</kbd> to cycle <i id="lotime"></i></div><div class="locards"><div data-p="1">VANTA</div><div data-p="6">WASP</div><div data-p="5">SCATTER</div><div data-p="4">LANCE</div></div></div>
     <div id="banner"><div class="big"></div><div class="small"></div></div>
     <div id="fps"></div>
   </div>
   <div id="menu">
     <div class="mleft"><div class="logo">CLUTCH</div><p>Arcade energy-tag • Solace courtyard</p>
-      <button class="big-btn" id="play">PLAY</button><button class="ghost" id="restart">Restart match</button><button class="ghost" id="full">Toggle fullscreen</button></div>
+      <button class="big-btn" id="play">PLAY</button><div class="lo"><div class="lotitle">PRIMARY WEAPON</div><div id="lopick"></div><div id="lorole"></div></div><button class="ghost" id="restart">Restart match</button><button class="ghost" id="full">Toggle fullscreen</button></div>
     <div class="mright">
       <div class="tabs"><button data-t="t-online">PLAY ONLINE</button><button class="on" data-t="t-set">SETTINGS</button><button data-t="t-keys">CONTROLS</button><button data-t="t-how">HOW TO PLAY</button></div>
       <div class="tab" id="t-online"><div class="online">
@@ -159,15 +174,19 @@ body.touch #botstat{top:56px;transform:translateX(-50%) scale(.8)}body.touch #ba
         <span><kbd>Space</kbd></span><span>Jump (you can mantle onto crates and low walls)</span>
         <span><kbd>Mouse 1</kbd></span><span>Fire / dash with Glide</span>
         <span><kbd>R</kbd></span><span>Recharge energy cell</span>
-        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Vanta rifle • Spark sidearm • Glide thruster</span>
+        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Primary (Vanta, Wasp, Scatter or Lance) • Spark sidearm • Glide thruster</span>
+        <span><kbd>B</kbd></span><span>Cycle primary weapon during the round countdown</span>
+        <span><kbd>Mouse 2</kbd> (Lance)</span><span>Hold to scope</span>
         <span><kbd>Q</kbd> / wheel</span><span>Last item / cycle items</span>
-        <span><kbd>Mouse 2</kbd></span><span>Quick-equip Glide</span>
+        <span><kbd>Mouse 2</kbd></span><span>Quick-equip Glide (scope when holding Lance)</span>
         <span><kbd>Esc</kbd></span><span>Pause and open this menu</span>
         <span>Mobile</span><span>Left thumb: move (push further to run). Drag right side to aim. FIRE also aims while held. Aim assist helps on touch only.</span></div></div>
       <div class="tab how" id="t-how">
         <p><b>Tag the bot to zero.</b> Each round you both start with 100 health and 50 shield. Shield absorbs damage first. First to 13 rounds wins the match.</p>
         <p><b>Accuracy matters.</b> Your first shot is perfectly accurate when standing still. Moving, jumping and long sprays widen your spread: stop (counter-strafe) before you fire. Crouching tightens spray.</p>
         <p><b>Vanta</b> is fully automatic with a climbing recoil pattern; one headshot eliminates. <b>Spark</b> is a precise semi-automatic sidearm. <b>Glide</b> lets you move fastest and dash (2 charges, 4s recharge each).</p>
+        <p><b>Match point and overtime.</b> When a side is one round from winning, its score turns gold. At 12–12 the match goes to overtime: win by two. At 15–15 it becomes sudden death.</p>
+        <p><b>Primaries:</b> Vanta (rifle), Wasp (SMG, accurate on the move), Scatter (8-pellet pump shotgun), Lance (marksman: one body shot kills, hold right-click to scope). Pick one in the menu or press B during the round countdown.</p>
         <p><b>Rounds</b> last 100 seconds. If time runs out, whoever has more health plus shield takes the round.</p>
         <p>The bot only knows where you are if it can see you or hear you (footsteps while running, gunfire). Walk to move quietly.</p>
         <p><button class="ghost" id="restart2">Restart match now</button></p></div>
@@ -175,7 +194,7 @@ body.touch #botstat{top:56px;transform:translateX(-50%) scale(.8)}body.touch #ba
   </div>
   <div id="touch"><div id="tbase"><div id="tknob"></div></div>
     <button class="tb tfire" data-b="fire">FIRE</button><button class="tb tfireL" data-b="fireL">FIRE</button><button class="tb tjump" data-b="jump">JUMP</button>
-    <button class="tb tcrouch" data-b="crouch">CROUCH</button><button class="tb treload" data-b="reload">R</button><button class="tb tswap" data-b="swap">SWAP</button><button class="tb tpause" data-b="pause">II</button></div>
+    <button class="tb tcrouch" data-b="crouch">CROUCH</button><button class="tb treload" data-b="reload">R</button><button class="tb tswap" data-b="swap">SWAP</button><button class="tb tpause" data-b="pause">II</button><button class="tb tads" data-b="ads">SCOPE</button></div>
   <div id="rotate">Rotate your device to landscape</div>
   <div id="cal"><div class="calbox"><h3>Measure your mouse DPI</h3>
     <p>Browsers cannot read your mouse's DPI directly, so this measures it. Put a ruler on your desk (or use a bank card: 8.56 cm). Press START, line the mouse up with 0, slide it <b>straight right</b> by the distance below, then click. Do 3 trials.</p>

@@ -18,6 +18,7 @@ const AI={W:48,D:32,free:null,s:null,diff:'normal',
     if(came[gi]<0&&si!==gi)return[];const pts=[];for(let c=gi;c>=0;c=came[c]){pts.push([c%W+.5,Math.floor(c/W)+.5]);if(c===si)break;}pts.reverse();
     const out=[];let a=[from[0],from[1]],k=0;while(k<pts.length){let j=pts.length-1;while(j>k&&!this.segClear(a,pts[j]))j--;out.push(pts[j]);a=pts[j];k=j+1;}
     if(this.isFree(to[0],to[1])&&this.segClear(out.length?out[out.length-1]:from,to))out.push([to[0],to[1]]);return out;},
+  pickPrimary(){const r=Math.random();return r<.55?1:r<.78?6:r<.9?5:4;},
   reset(){const b=Game.fighters[1];this.s={mode:'patrol',path:[],goal:null,holdT:0,lookYaw:b?b.yaw:0,aimYaw:b?b.yaw:0,aimPitch:0,visible:false,lastSeen:null,react:0,
     errY:0,errP:0,aimHead:false,strafe:0,strafeT:0,moving:false,burst:0,burstPause:0,stuckT:0,lastPos:b?[b.x,b.z]:[0,0],seenT:-99,crouch:false,percT:0,hist:[],lookT:0,searchT:0,heardT:-9,firstGoal:true};},
   pickGoal(b,me){const s=this.s;let cands=this.pois.filter(p=>!s.hist.includes(p)&&Math.hypot(p[0]-b.x,p[1]-b.z)>5);
@@ -43,7 +44,7 @@ const AI={W:48,D:32,free:null,s:null,diff:'normal',
     s.wobT=(s.wobT||0)-dt;if(s.wobT<=0){s.wobT=.12+Math.random()*.15;s.wobTY=(Math.random()-.5)*2*D.jit;s.wobTP=(Math.random()-.5)*2*D.jit*.8;}
     s.wobY=damp(s.wobY||0,s.wobTY||0,9,dt);s.wobP=damp(s.wobP||0,s.wobTP||0,9,dt);
     let wx=0,wz=0,walk=false,fire=false,recharge=false,crouch=s.crouch;
-    const amm=b.ammo[1];
+    const amm=b.ammo[b.slot]||0,bit=ITEMS[b.slot];
     if(s.mode==='combat'){
       const hy=me.y+hipY(me),tgt=[me.x+me.vx*.05,(s.aimHead?hy+.78:hy+.35),me.z+me.vz*.05];
       const ddx=tgt[0]-eye[0],ddz=tgt[2]-eye[2],h=Math.hypot(ddx,ddz);
@@ -56,11 +57,12 @@ const AI={W:48,D:32,free:null,s:null,diff:'normal',
       s.strafeT-=dt;if(s.strafeT<=0){if(s.moving){s.moving=false;s.strafeT=.3+Math.random()*.45;}else{s.moving=true;s.strafe=Math.random()<.5?-1:1;s.strafeT=.22+Math.random()*.45;}}
       const fx=ddx/(h||1),fz=ddz/(h||1);
       if(s.moving||amm===0||b.recharge>0){wx=-fz*s.strafe;wz=fx*s.strafe;if(!this.circleFree(b.x+wx*.9,b.z+wz*.9,.4)){s.strafe*=-1;wx=-wx;wz=-wz;}}
-      if(dist>17){wx+=fx*.8;wz+=fz*.8;}else if(dist<4.5){wx-=fx*.7;wz-=fz*.7;}
+      const far=bit.id==='scatter'?6:bit.id==='lance'?28:17,near=bit.id==='scatter'?1.5:bit.id==='lance'?9:4.5;
+      if(dist>far){wx+=fx*.8;wz+=fz*.8;}else if(dist<near){wx-=fx*.7;wz-=fz*.7;}
       const errAng=Math.hypot(wrapA(wantY-s.aimYaw),wantP-s.aimPitch),tol=Math.atan2(s.aimHead?.13:.22,Math.max(1,h));
       const slow=Math.hypot(b.vx,b.vz)<1.4;
       if(amm===0){recharge=true;}
-      else if(s.react<=0&&errAng<tol*1.6&&(slow||dist<6)){s.burstPause-=dt;if(s.burstPause<=0){fire=true;if(b.fireCD<=0&&b.recharge<=0)s.burst+=dt/.1;
+      else if(s.react<=0&&errAng<tol*1.6&&(bit.id==='lance'?(Math.hypot(b.vx,b.vz)<.5&&b.ads>.9&&s.react<-.25):(slow||dist<6))){s.burstPause-=dt;if(s.burstPause<=0){fire=true;if(b.fireCD<=0&&b.recharge<=0)s.burst+=dt/.1;
         if(s.burst>3+Math.random()*D.burstMax){s.burst=0;s.burstPause=.15+Math.random()*.25;}}}
       if(fire)s.moving=false;
       if(!me.alive){s.mode='patrol';s.path=[];}
@@ -78,5 +80,5 @@ const AI={W:48,D:32,free:null,s:null,diff:'normal',
     if(wx||wz){s.stuckT+=dt;if(s.stuckT>.7){const moved=Math.hypot(b.x-s.lastPos[0],b.z-s.lastPos[1]);s.stuckT=0;s.lastPos=[b.x,b.z];
         if(moved<.3){if(s.mode==='combat'){s.strafe*=-1;}else{s.path=[];s.goal=null;s.holdT=0;if(s.mode==='search')s.mode='patrol';}}}}
     else{s.stuckT=0;s.lastPos=[b.x,b.z];}
-    return{wx,wz,walk,crouch,jump:false,fire,firePressed:fire,recharge,yaw:s.aimYaw-(s.mode==='combat'?b.recY*.7-s.wobY:0),pitch:s.aimPitch-(s.mode==='combat'?b.recP*.75-s.wobP:0),slot:0};}
+    return{wx,wz,walk,crouch,jump:false,fire,firePressed:fire,recharge,ads:s.mode==='combat'&&bit.id==='lance',yaw:s.aimYaw-(s.mode==='combat'?b.recY*.7-s.wobY:0),pitch:s.aimPitch-(s.mode==='combat'?b.recP*.75-s.wobP:0),slot:0};}
 };
