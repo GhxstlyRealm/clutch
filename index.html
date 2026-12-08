@@ -1359,7 +1359,9 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
   local:/[?&]net=local/.test(location.search),
   extraIce:null,stg:'',failed:false,
   parseIce(txt){txt=(txt||'').trim();if(!txt)return[];
-    if(txt[0]==='['||txt[0]==='{'){try{const j=JSON.parse(txt.replace(/([{,]\s*)(urls|username|credential)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*([}\]])/g,'$1'));return Array.isArray(j)?j:[j];}catch(e){return[];}}
+    if(txt.includes('{')){const a=txt.indexOf('['),b=txt.lastIndexOf(']');if(a>=0&&b>a)txt=txt.slice(a,b+1);
+      try{let j=JSON.parse(txt.replace(/([{,]\s*)(urls|username|credential)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*([}\]])/g,'$1'));j=Array.isArray(j)?j:[j];
+        return j.map(o=>({...o,username:o.username||SETTINGS.turnUser||undefined,credential:(!o.credential||/^<.*>$/.test(o.credential))?(SETTINGS.turnPass||undefined):o.credential}));}catch(e){return[];}}
     return[{urls:txt.split(',').map(x=>x.trim()).filter(Boolean),username:SETTINGS.turnUser||'',credential:SETTINGS.turnPass||''}];},
   userIce(){return this.extraIce||this.parseIce(SETTINGS.turnUrl);},
   hasRelay(){return this.userIce().some(s=>[].concat(s.urls).some(u=>/^turns?:/.test(u)));},
