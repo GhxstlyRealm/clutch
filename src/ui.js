@@ -1,5 +1,5 @@
 /* ================= SETTINGS / INPUT / HUD / LOOP ================= */
-const DEFAULTS={primary:1,valSens:.4,pcDpi:800,devDpi:0,touchSens:1,aim:'medium',turnUrl:'',turnUser:'',turnPass:'',fov:103,vol:.7,xc:'#2dffc8',xlen:6,xthick:2,xgap:4,xout:true,xdot:false,xdyn:true,diff:'normal',shadows:'high',scale:1,fps:true};
+const DEFAULTS={touchMode:'auto',joyMode:'float',touchAlpha:.85,touchLayout:null,binds:null,primary:1,valSens:.4,pcDpi:800,devDpi:0,touchSens:1,aim:'medium',turnUrl:'',turnUser:'',turnPass:'',fov:103,vol:.7,xc:'#2dffc8',xlen:6,xthick:2,xgap:4,xout:true,xdot:false,xdyn:true,diff:'normal',shadows:'high',scale:1,fps:true};
 let SETTINGS={...DEFAULTS};
 try{Object.assign(SETTINGS,JSON.parse(localStorage.getItem('clutch.settings')||'{}'));}catch(e){}
 function saveSettings(){try{localStorage.setItem('clutch.settings',JSON.stringify(SETTINGS));}catch(e){}}
@@ -10,27 +10,22 @@ const INPUT={keys:{},fire:false,firePressed:false,jumpPressed:false,slot:0,lastS
 const UI={hit:{t:0,kind:''},dmgInd:[],pops:[],flash:0,lastCount:-1,fpsT:0,fpsN:0,fps:0,cache:{},paused:true,started:false};
 
 function locked(){return document.pointerLockElement===$('ov');}
-function requestLock(){SFX.init();if(TOUCH.on){showMenu(false);try{if(!document.fullscreenElement)$('stage').requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{});}catch(e){}return;}lockEl($('ov'),()=>updateSensInfo());}
+function requestLock(){SFX.init();if(TOUCH.on){showMenu(false);try{const st=$('stage');if(!document.fullscreenElement&&!st.requestFullscreen&&st.webkitRequestFullscreen)st.webkitRequestFullscreen();if(!document.fullscreenElement&&st.requestFullscreen)st.requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{});}catch(e){}return;}lockEl($('ov'),()=>updateSensInfo());}
 function bindInput(){
-  document.addEventListener('keydown',e=>{if(!locked()&&!TEST)return;const k=e.code;
-    if(['Space','ControlLeft','ControlRight','Tab','KeyW','KeyS','KeyA','KeyD','KeyR','KeyQ','KeyC','KeyB','Digit1','Digit2','Digit3'].includes(k))e.preventDefault();
-    if(e.repeat)return;INPUT.keys[k]=true;
-    if(k==='Space')INPUT.jumpPressed=true;if(k==='Digit1')INPUT.slot=1;if(k==='Digit2')INPUT.slot=2;if(k==='Digit3')INPUT.slot=3;if(k==='KeyQ')INPUT.lastSlot=true;if(k==='KeyB')INPUT.loadout=true;if(k==='KeyR')INPUT.recharge=true;});
-  document.addEventListener('keyup',e=>{INPUT.keys[e.code]=false;});
-  const clear=()=>{INPUT.keys={};INPUT.fire=false;};window.addEventListener('blur',clear);
-  document.addEventListener('pointerlockchange',()=>{if(!locked()){clear();if(Game.phase!=='menu'&&!TEST)showMenu(true);}else showMenu(false);});
+  document.addEventListener('keydown',e=>{if(!locked()&&!TEST)return;if(e.code==='Escape')return;if(CODEMAP[e.code]||e.code==='Space'||e.code==='Tab')e.preventDefault();if(e.repeat)return;pressCode(e.code);});
+  document.addEventListener('keyup',e=>releaseCode(e.code));
+  window.addEventListener('blur',releaseAll);
+  document.addEventListener('pointerlockchange',()=>{if(!locked()){releaseAll();if(Game.phase!=='menu'&&!TEST&&!TOUCH.editing)showMenu(true);}else showMenu(false);});
   document.addEventListener('mousemove',e=>{if(!locked())return;const k=radPerCount()*adsScale();INPUT.yaw-=e.movementX*k;INPUT.pitch=clamp(INPUT.pitch-e.movementY*k,-1.45,1.45);});
-  $('ov').addEventListener('mousedown',e=>{if(!locked()){if(Game.phase!=='menu')requestLock();return;}if(e.button===0){INPUT.fire=true;INPUT.firePressed=true;}if(e.button===2){const me=Game.fighters[0];if(ITEMS[me.slot].id==='lance')INPUT.ads=true;else INPUT.slot=3;}});
-  window.addEventListener('mouseup',e=>{if(e.button===0)INPUT.fire=false;if(e.button===2)INPUT.ads=false;});
+  $('ov').addEventListener('mousedown',e=>{if(!locked()){if(Game.phase!=='menu'&&!TOUCH.on)requestLock();return;}e.preventDefault();pressCode('Mouse'+e.button);});
+  window.addEventListener('mouseup',e=>releaseCode('Mouse'+e.button));
   $('ov').addEventListener('contextmenu',e=>e.preventDefault());
   $('ov').addEventListener('wheel',e=>{if(!locked())return;e.preventDefault();const me=Game.fighters[0];INPUT.slot=((slotIdx(me)-1+(e.deltaY>0?1:2))%3)+1;},{passive:false});
-  document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement&&navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock(['KeyW','ControlLeft','Space','Escape']).catch(()=>{});});
+  document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement&&navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock().catch(()=>{});setTimeout(resize,50);});
 }
-function playerInput(){const k=INPUT.keys,me=Game.fighters[0];
-  const tm=touchMove();
-  const inp={f:(k.KeyW?1:0)-(k.KeyS?1:0)+(tm?tm.f:0),s:(k.KeyD?1:0)-(k.KeyA?1:0)+(tm?tm.s:0),walk:!!(k.ShiftLeft||k.ShiftRight||(tm&&tm.walk)),crouch:!!(k.ControlLeft||k.ControlRight||k.KeyC||TOUCH.crouch),
-    jump:INPUT.jumpPressed,fire:INPUT.fire,firePressed:INPUT.firePressed,slot:INPUT.slot,lastSlot:INPUT.lastSlot,recharge:INPUT.recharge,loadout:INPUT.loadout,ads:!!(INPUT.ads||TOUCH.ads),yaw:INPUT.yaw,pitch:INPUT.pitch};
-  return inp;}
+function playerInput(){const A=ACT,tm=touchMove();
+  return{f:(A.forward?1:0)-(A.back?1:0)+(tm?tm.f:0),s:(A.right?1:0)-(A.left?1:0)+(tm?tm.s:0),walk:!!(A.walk||(tm&&tm.walk)),crouch:!!(A.crouch||TOUCH.crouch),
+    jump:INPUT.jumpPressed,fire:INPUT.fire,firePressed:INPUT.firePressed,slot:INPUT.slot,lastSlot:INPUT.lastSlot,recharge:INPUT.recharge,loadout:INPUT.loadout,ads:!!(INPUT.ads||TOUCH.ads),yaw:INPUT.yaw,pitch:INPUT.pitch};}
 function consumeEdges(){INPUT.firePressed=false;INPUT.jumpPressed=false;INPUT.slot=0;INPUT.lastSlot=false;INPUT.recharge=false;INPUT.loadout=false;}
 function slotIdx(p){return p.slot===p.primary?1:p.slot;}
 function adsScale(){const me=Game.fighters[0];if(!me||!me.ads)return 1;const f=SETTINGS.fov*Math.PI/360,z=lerp(SETTINGS.fov,32,me.ads)*Math.PI/360;return Math.tan(z)/Math.tan(f);}
@@ -42,12 +37,13 @@ const SET_DEF=[
   ['xc','Crosshair colour','color'],['xlen','Crosshair size','range',0,20,1,v=>v+'px'],['xthick','Crosshair thickness','range',1,6,1,v=>v+'px'],['xgap','Crosshair gap','range',0,20,1,v=>v+'px'],
   ['xout','Crosshair outline','check'],['xdot','Centre dot','check'],['xdyn','Movement error (dynamic gap)','check'],
   ['diff','Bot difficulty','select',['easy','normal','hard']],['shadows','Shadow quality','select',['high','low','off']],['scale','Render scale','range',.5,1.5,.05,v=>Math.round(v*100)+'%'],['fps','Show FPS','check'],
-  ['#','Mobile'],['touchSens','Touch look speed','range',.2,3,.05,v=>v.toFixed(2)+'×'],['aim','Mobile aim assist','select',['off','low','medium','high']],
+  ['#','Touch (phones and tablets)'],['touchMode','Touch controls','select',['auto','on','off']],['$layout'],['touchSens','Touch look speed','range',.2,3,.05,v=>v.toFixed(2)+'×'],['aim','Mobile aim assist','select',['off','low','medium','high']],
   ['#','Network (optional TURN relay for strict networks)'],['turnUrl','TURN URL(s), or paste the ICE servers list','text'],['turnUser','TURN username','text'],['turnPass','TURN password','text'],['$code']];
 function buildSettings(){const box=$('settings');box.innerHTML='';
   for(const d of SET_DEF){if(d[0]==='#'){const h=document.createElement('h4');h.textContent=d[1];box.appendChild(h);continue;}
     if(d[0]==='$dpi'){const w=document.createElement('div');w.className='dpibox';w.innerHTML=`<div><span>This device's measured DPI</span><b id="devdpi"></b></div><div class="btns"><button class="ghost" id="calbtn">Measure DPI</button><button class="ghost" id="dpireset">Same mouse as PC</button></div><div id="sensinfo"></div>`;box.appendChild(w);
       w.querySelector('#calbtn').onclick=calOpen;w.querySelector('#dpireset').onclick=()=>{SETTINGS.devDpi=0;applySettings();};continue;}
+    if(d[0]==='$layout'){const w=document.createElement('div');w.className='dpibox';w.innerHTML=`<div><span>Move and resize the on-screen buttons</span></div><div class="btns"><button class="ghost" id="editlayout">Edit touch layout</button></div>`;box.appendChild(w);w.querySelector('#editlayout').onclick=openEditor;continue;}
     if(d[0]==='$code'){const w=document.createElement('div');w.className='dpibox';w.innerHTML=`<div><span>Settings code: copy your aim and crosshair to another device</span></div><div class="btns"><input id="setcode" placeholder="Paste a CL3- code"><button class="ghost" id="codecopy">Copy mine</button><button class="ghost" id="codeapply">Apply</button></div>`;box.appendChild(w);
       w.querySelector('#codecopy').onclick=()=>{const c=exportCode();$('setcode').value=c;try{navigator.clipboard.writeText(c);}catch(e){}};
       w.querySelector('#codeapply').onclick=()=>{if(importCode($('setcode').value)){buildSettings();applySettings();}else $('setcode').value='Invalid code';};continue;}
@@ -63,7 +59,7 @@ function buildSettings(){const box=$('settings');box.innerHTML='';
   const rs=document.createElement('button');rs.className='ghost';rs.textContent='Reset to defaults';rs.onclick=()=>{SETTINGS={...DEFAULTS};buildSettings();applySettings();};box.appendChild(rs);
   const pv=document.createElement('canvas');pv.id='xpreview';pv.width=120;pv.height=120;box.prepend(pv);drawCrossPreview();}
 function applySettings(){SFX.setVol(SETTINGS.vol);AI.diff=SETTINGS.diff;const want=SETTINGS.shadows==='high'?2048:SETTINGS.shadows==='low'?1024:0;if(R&&R.shSize!==want)R.setShadowSize(want);
-  $('fps').style.display=SETTINGS.fps?'block':'none';saveSettings();updateSensInfo();resize();drawCrossPreview();}
+  $('fps').style.display=SETTINGS.fps?'block':'none';saveSettings();updateSensInfo();if($('touch').children.length)setTouch(SETTINGS.touchMode==='on'||(SETTINGS.touchMode!=='off'&&(detectTouch()||TOUCH.on)));resize();drawCrossPreview();}
 function updateSensInfo(){const d=$('devdpi'),i=$('sensinfo');if(!d)return;d.textContent=SETTINGS.devDpi?SETTINGS.devDpi+' counts/in':'not measured (assumed '+SETTINGS.pcDpi+')';
   const ratio=SETTINGS.devDpi?(SETTINGS.pcDpi/SETTINGS.devDpi):1;
   i.innerHTML=`eDPI <b>${edpi()}</b> • <b>${cm360().toFixed(1)} cm/360°</b> (identical to Valorant at ${(+SETTINGS.valSens).toFixed(3)} @ ${SETTINGS.pcDpi} DPI)`+
@@ -85,7 +81,7 @@ function startOrResume(){if(Game.mode==='online'){if(Game.phase==='match'){if(NE
   if(Game.phase==='menu'||Game.phase==='match'){resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;}requestLock();if(TEST)showMenu(false);}
 function resize(){const st=$('stage'),dpr=Math.min(window.devicePixelRatio||1,2),w=st.clientWidth,h=st.clientHeight;if(!w||!h)return;
   const gl=$('gl'),ov=$('ov'),sc=SETTINGS.scale;const W=Math.max(320,Math.round(w*dpr*sc)),H=Math.max(180,Math.round(h*dpr*sc));
-  if(gl.width!==W||gl.height!==H){gl.width=W;gl.height=H;}const OW=Math.round(w*dpr),OH=Math.round(h*dpr);if(ov.width!==OW||ov.height!==OH){ov.width=OW;ov.height=OH;}}
+  if(gl.width!==W||gl.height!==H){gl.width=W;gl.height=H;}const OW=Math.round(w*dpr),OH=Math.round(h*dpr);if(ov.width!==OW||ov.height!==OH){ov.width=OW;ov.height=OH;if($('touch').children.length)layoutTouch();}}
 
 /* ---- event handling (audio + feedback) ---- */
 function handleEvents(){const me=Game.fighters[0];
@@ -94,7 +90,7 @@ function handleEvents(){const me=Game.fighters[0];
     switch(e.type){
       case'shot':{if(!e.quiet)SFX.shot(e.kind,sp);const from=mine?(p.ads>.55?V.add(CAM.pos,V.add(M4.dir(CAM.camM,[0,-.08,-.5]),[0,0,0])):localMuzzleWorld()):(p.muzzle3||[p.x,p.y+1.4,p.z]);const big=e.kind==='lance';
         Game.fx.tracers.push({a:from,b:e.end,life:big?.25:e.kind==='scatter'?.07:.09,max:big?.25:e.kind==='scatter'?.07:.09,col:hexRGB(TEAMS[p.team].accent),w:big?2.2:e.kind==='scatter'?.6:1});if(mine&&!e.quiet)CAM.shake=Math.min(1,CAM.shake+(big||e.kind==='scatter'?.4:.12));break;}
-      case'hit':if(mine){UI.hit={t:.28,kind:e.kill?'kill':e.part};SFX.hit(e.part==='head');UI.pops.push({txt:(e.part==='head'?'HEADSHOT ':'')+e.dmg,t:.9,head:e.part==='head'});if(e.kill){SFX.kill();UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});}}break;
+      case'hit':if(mine){UI.hit={t:.28,kind:e.kill?'kill':e.part};SFX.hit(e.part==='head');UI.pops.push({txt:(e.wallbang?'WALLBANG ':'')+(e.part==='head'?'HEADSHOT ':'')+e.dmg,t:.9,head:e.part==='head'||e.wallbang});if(e.kill){SFX.kill();UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});}}break;
       case'killConfirm':SFX.kill();UI.hit={t:.3,kind:'kill'};UI.pops.push({txt:'ELIMINATED',t:1.6,big:true});break;
       case'hurt':if(e.o.team===0){SFX.hurt();UI.flash=.35;CAM.shake=Math.min(1,CAM.shake+.35);UI.dmgInd.push({x:e.src.x,z:e.src.z,t:1.4});}break;
       case'step':SFX.step(sp||{gain:1,pan:0,lp:20000},mine);break;
@@ -189,7 +185,7 @@ function showError(err){const e=$('err');e.style.display='block';e.textContent='
 function boot(){try{R=new Renderer($('gl'));}catch(e){showError(e);return;}
   buildTextures(R);buildMap();buildModels();AI.init();computeLVP();
   Game.fighters=[makeFighter(0),makeFighter(1)];AI.reset();
-  bindInput();buildSettings();applySettings();
+  rebuildCodemap();bindCaptureListeners();bindInput();buildSettings();applySettings();buildBinds();$('editlayout2').onclick=openEditor;$('editlayout3').onclick=openEditor;
   $('play').onclick=startOrResume;$('restart').onclick=()=>{if(Game.mode==='online'){if(NET.role==='host')NET.startMatch();else NET.leave();return;}resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;requestLock();if(TEST)showMenu(false);};
   $('restart2').onclick=()=>{if(Game.mode==='online')return;resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;$('ov').focus();};
   $('full').onclick=()=>{const st=$('stage');if(document.fullscreenElement)document.exitFullscreen();else st.requestFullscreen().catch(()=>{});};

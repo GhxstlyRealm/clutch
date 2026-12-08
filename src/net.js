@@ -87,7 +87,7 @@ const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],
       case'full':this.status('That room already has two players.','bad');this.leave(true);break;
       case's':this.buf.push({t:performance.now(),s:m});if(this.buf.length>60)this.buf.shift();break;
       case'shot':{const r=G2.fighters[1];if(!r||Game.mode!=='online')break;r.flash=.06;r.kick=Math.min(1.4,(r.kick||0)+1);emit({type:'shot',p:r,end:m.end,hit:m.hit,kind:m.kind,quiet:m.q});
-        if(!m.hit&&m.n)spawnImpact(m.end,m.n,hexRGB(TEAMS[1].accent),m.q);break;}
+        if(!m.hit&&m.n)spawnImpact(m.end,m.n,hexRGB(TEAMS[1].accent),m.q);if(m.wb)for(const w of m.wb)spawnImpact(w.slice(0,3),w.slice(3),hexRGB(TEAMS[1].accent),true);break;}
       case'hit':if(host&&Game.phase==='live'){const me=G2.fighters[0],r=G2.fighters[1];if(me.alive&&r.alive&&['head','body','leg'].includes(m.part)){applyDamage(me,clamp(+m.dmg||0,0,260),r,m.part);spawnBurst(V.add([me.x,me.y,me.z],[0,1.2,0]),hexRGB(TEAMS[1].accent),6,2.5);this.sendGame();}}break;
       case'dmg':if(!host){emit({type:'hurt',o:G2.fighters[0],src:{x:m.x,z:m.z},dmg:m.dmg});}break;
       case'g':if(!host)this.applyGame(m);break;

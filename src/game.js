@@ -1,15 +1,15 @@
 /* ================= GAMEPLAY ================= */
 const ITEMS={
-  1:{id:'rifle',name:'VANTA',full:'VANTA PULSE RIFLE',role:'Rifle • all-rounder',cells:25,rate:.1,auto:true,recharge:2.0,equip:.6,speed:5.0,
+  1:{id:'rifle',name:'VANTA',full:'VANTA PULSE RIFLE',role:'Rifle • all-rounder',pen:1.6,cells:25,rate:.1,auto:true,recharge:2.0,equip:.6,speed:5.0,
      dmg:{head:[160,148,136],body:[40,35,30],leg:[34,29,25]},sp:{move:.04,walk:.006,air:.13,crouch:.75,bloom:.0045,bloomMax:.032}},
-  2:{id:'pistol',name:'SPARK',full:'SPARK SIDEARM',cells:12,rate:.16,auto:false,recharge:1.5,equip:.38,speed:5.4,
+  2:{id:'pistol',name:'SPARK',full:'SPARK SIDEARM',pen:.7,cells:12,rate:.16,auto:false,recharge:1.5,equip:.38,speed:5.4,
      dmg:{head:[78,66,55],body:[26,22,18],leg:[22,19,16]},sp:{move:.026,walk:.004,air:.09,crouch:.8,bloom:.007,bloomMax:.022}},
   3:{id:'glide',name:'GLIDE',full:'GLIDE THRUSTER',equip:.25,speed:5.9,charges:2,chargeTime:4},
-  4:{id:'lance',name:'LANCE',full:'LANCE MARKSMAN',role:'Marksman • one-shot body, right-click scope',cells:5,rate:1.35,auto:false,recharge:3.0,equip:.95,speed:4.6,kick:1.6,
+  4:{id:'lance',name:'LANCE',full:'LANCE MARKSMAN',role:'Marksman • one-shot body, right-click scope',pen:3.6,cells:5,rate:1.35,auto:false,recharge:3.0,equip:.95,speed:4.6,kick:1.6,
      dmg:{head:[255,255,255],body:[150,150,150],leg:[120,120,120]},sp:{move:.11,walk:.03,air:.2,crouch:.9,bloom:0,bloomMax:0}},
-  5:{id:'scatter',name:'SCATTER',full:'SCATTER PUMP SHOTGUN',role:'Shotgun • 8 pellets, deadly up close',cells:6,rate:.9,auto:false,recharge:2.4,equip:.55,speed:5.2,kick:1.4,pellets:8,cone:.06,bands:[8,16],
+  5:{id:'scatter',name:'SCATTER',full:'SCATTER PUMP SHOTGUN',role:'Shotgun • 8 pellets, deadly up close',pen:.35,cells:6,rate:.9,auto:false,recharge:2.4,equip:.55,speed:5.2,kick:1.4,pellets:8,cone:.06,bands:[8,16],
      dmg:{head:[38,18,6],body:[19,9,3],leg:[15,7,2]},sp:{move:.015,walk:.004,air:.04,crouch:1,bloom:0,bloomMax:0}},
-  6:{id:'wasp',name:'WASP',full:'WASP SMG',role:'SMG • fast, accurate on the move',cells:30,rate:.067,auto:true,recharge:1.9,equip:.45,speed:5.4,kick:.6,
+  6:{id:'wasp',name:'WASP',full:'WASP SMG',role:'SMG • fast, accurate on the move',pen:.9,cells:30,rate:.067,auto:true,recharge:1.9,equip:.45,speed:5.4,kick:.6,
      dmg:{head:[78,64,52],body:[27,23,19],leg:[22,19,16]},sp:{move:.018,walk:.004,air:.07,crouch:.85,bloom:.006,bloomMax:.04}},
 };
 const PRIMARIES=[1,6,5,4];
@@ -114,16 +114,29 @@ function rayFighter(o,d,f,tmax){if(!f.alive)return null;const hb=hitboxes(f);let
   const tb=rayCapsule(o,d,hb.body.a,hb.body.b,hb.body.r,best?best.t:tmax);if(tb!==null&&(!best||tb<best.t))best={t:tb,part:'body'};
   const tl=rayCapsule(o,d,hb.legs.a,hb.legs.b,hb.legs.r,best?best.t:tmax);if(tl!==null&&(!best||tl<best.t))best={t:tl,part:'leg'};
   return best;}
+// ---- wall penetration ("wallbangs") ----
+// effective thickness = distance travelled inside a collider x material resistance; each item has a penetration budget (metres of wood)
+const RESIST={crate:1,stall:1,barrel:1.2,pot:2,balcony:2.5,portico:2.5,column:3,planter:3,lowwall:3,spawnwall:3,fountain:3,arch:3,bldg:3};
+function rayBox2(o,d,c){let t0=-1e9,t1=1e9,a0=-1,a1=-1,s0=0,s1=0;const mn=[c.x0,c.y0,c.z0],mx=[c.x1,c.y1,c.z1];
+  for(let a=0;a<3;a++){if(Math.abs(d[a])<1e-9){if(o[a]<mn[a]||o[a]>mx[a])return null;continue;}const inv=1/d[a];let ta=(mn[a]-o[a])*inv,tb=(mx[a]-o[a])*inv,sa=-1,sb=1;if(ta>tb){[ta,tb]=[tb,ta];sa=1;sb=-1;}
+    if(ta>t0){t0=ta;a0=a;s0=sa;}if(tb<t1){t1=tb;a1=a;s1=sb;}if(t0>t1)return null;}
+  if(t1<=0)return null;const n0=[0,0,0],n1=[0,0,0];if(a0>=0)n0[a0]=s0;if(a1>=0)n1[a1]=s1;return{t0:Math.max(0,t0),t1,n0,n1};}
+function pierce(o,d,power,tmax){let stop=tmax,stopN=null;if(d[1]<0){const tf=-o[1]/d[1];if(tf<stop){stop=tf;stopN=[0,1,0];}}
+  const hits=[];for(const c of MAP.cols){const h=rayBox2(o,d,c);if(h&&h.t0<stop)hits.push({...h,c});}hits.sort((a,b)=>a.t0-b.t0);
+  const walls=[];let pw=power;for(const h of hits){if(h.t0>=stop)break;const res=RESIST[h.c.tag]??Infinity,eff=(Math.min(h.t1,stop)-h.t0)*res;
+    if(!(eff<pw)||walls.length>=3){stop=h.t0;stopN=h.n0;break;}pw-=eff;walls.push({tIn:h.t0,tOut:h.t1,nIn:h.n0,nOut:h.n1,f:.35+.5*Math.max(0,1-eff/power)});}
+  return{stop,stopN,walls};}
 function aimDir(yaw,pitch){return[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];}
 function shoot(p){const it=ITEMS[p.slot];p.ammo[p.slot]--;p.fireCD=it.rate;p.lastShot=0;p.shots++;p.stats.shots++;p.kick=Math.min(1.8,p.kick+(it.kick||1));p.flash=.06;
   const sp=spreadOf(p),eye=[p.x,p.y+eyeH(p),p.z],n=it.pellets||1,online=Game.mode==='online',col=hexRGB(TEAMS[p.team].accent);
-  let tot=0,part=null,target=null,hitPos=null;const shots=[];
+  let tot=0,part=null,target=null,hitPos=null,wallbang=false;const shots=[];
   for(let k=0;k<n;k++){const cone=(it.cone||0)+sp,a=Math.random()*TAU,rr=Math.sqrt(Math.random())*cone;
     const d=aimDir(p.yaw+p.recY+Math.cos(a)*rr,p.pitch+p.recP+Math.sin(a)*rr);
-    const wh=rayWorld(eye,d,150),tw=wh?wh.t:150;let best=null;
+    const pr=pierce(eye,d,it.pen||0,150),tw=pr.stop;let best=null;
     for(const o of Game.fighters){if(o===p||!o.alive)continue;const h=rayFighter(eye,d,o,tw);if(h&&(!best||h.t<best.t))best={...h,o};}
-    const end=V.add(eye,V.mul(d,best?best.t:tw));shots.push({end,best,wh});
-    if(best){const bd=it.bands||[15,30],band=best.t<bd[0]?0:best.t<bd[1]?1:2;tot+=it.dmg[best.part][band];
+    const tEnd=best?best.t:tw,end=V.add(eye,V.mul(d,tEnd)),through=pr.walls.filter(w=>w.tOut<=tEnd+1e-3);
+    const wh=!best&&pr.stopN?{n:pr.stopN}:null;shots.push({end,best,wh,through,d,eye});
+    if(best){const bd=it.bands||[15,30],band=best.t<bd[0]?0:best.t<bd[1]?1:2;let dm=it.dmg[best.part][band];for(const w of through)dm*=w.f;tot+=dm;if(through.length)wallbang=true;
       if(!part||best.part==='head'||(part==='leg'&&best.part==='body'))part=best.part;target=best.o;hitPos=end;}}
   // recoil + bloom
   const c=p.shots;
@@ -133,13 +146,17 @@ function shoot(p){const it=ITEMS[p.slot];p.ammo[p.slot]--;p.fireCD=it.rate;p.las
   else if(it.id==='lance'){p.recP+=.065;p.recY+=(Math.random()-.5)*.006;}
   else{p.recP+=.016;p.recY+=(Math.random()-.5)*.006;}
   if(p.shots>2&&it.sp.bloom)p.bloom=Math.min(it.sp.bloomMax,p.bloom+it.sp.bloom);
+  tot=Math.round(tot);
   if(target){p.stats.hits++;if(part==='head')p.stats.heads++;
-    if(online&&NET.role==='guest'){NET.send({t:'hit',part,dmg:tot});emit({type:'hit',p,o:target,part,dmg:tot,pos:hitPos,kill:false});}
-    else{applyDamage(target,tot,p,part);if(online)NET.send({t:'dmg',dmg:tot,part,x:p.x,z:p.z});emit({type:'hit',p,o:target,part,dmg:tot,pos:hitPos,kill:!target.alive});}
+    if(online&&NET.role==='guest'){NET.send({t:'hit',part,dmg:tot});emit({type:'hit',p,o:target,part,dmg:tot,pos:hitPos,kill:false,wallbang});}
+    else{applyDamage(target,tot,p,part);if(online)NET.send({t:'dmg',dmg:tot,part,x:p.x,z:p.z});emit({type:'hit',p,o:target,part,dmg:tot,pos:hitPos,kill:!target.alive,wallbang});}
     spawnBurst(hitPos,part==='head'?[1,.85,.4]:col,part==='head'?16:10,3.2);}
+  const r3=v=>Math.round(v*1000)/1000;
   shots.forEach((q,k)=>{if(!q.best&&q.wh)spawnImpact(q.end,q.wh.n,col,k>0);
+    const wb=[];for(const w of q.through){const a=V.add(q.eye,V.mul(q.d,w.tIn)),b=V.add(q.eye,V.mul(q.d,w.tOut));wb.push([...a.map(r3),...w.nIn],[...b.map(r3),...w.nOut]);}
+    for(const w of wb)spawnImpact(w.slice(0,3),w.slice(3),col,true);
     emit({type:'shot',p,end:q.end,hit:!!q.best,kind:it.id,quiet:k>0});
-    if(online)NET.send({t:'shot',end:q.end.map(v=>Math.round(v*1000)/1000),hit:!!q.best,kind:it.id,n:!q.best&&q.wh?q.wh.n:null,q:k>0});});
+    if(online)NET.send({t:'shot',end:q.end.map(r3),hit:!!q.best,kind:it.id,n:!q.best&&q.wh?q.wh.n:null,q:k>0,wb:wb.length?wb:undefined});});
   Game.noises.push({x:p.x,z:p.z,team:p.team,t:Game.time,loud:1.6});}
 function applyDamage(o,dmg,src,part){let left=dmg;const sh=Math.min(o.shield,left);o.shield-=sh;left-=sh;o.hp=Math.max(0,o.hp-left);src.stats.dmg+=dmg;
   o.hurtFrom={x:src.x,z:src.z,t:Game.time};emit({type:'hurt',o,src,dmg});

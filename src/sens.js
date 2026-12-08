@@ -44,6 +44,6 @@ function bindCal(){const pad=$('calpad');
   $('calclose').onclick=calClose;}
 
 /* ---- settings code (carry your aim settings to another device) ---- */
-const PORTABLE=['valSens','pcDpi','fov','xc','xlen','xthick','xgap','xout','xdot','xdyn','vol','touchSens','aim'];
+const PORTABLE=['binds','valSens','pcDpi','fov','xc','xlen','xthick','xgap','xout','xdot','xdyn','vol','touchSens','aim'];
 function exportCode(){const o={};for(const k of PORTABLE)o[k]=SETTINGS[k];return 'CL3-'+btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/=+$/,'');}
 function importCode(s){try{s=s.trim().replace(/^CL3-/,'');const o=JSON.parse(decodeURIComponent(escape(atob(s))));for(const k of PORTABLE)if(k in o)SETTINGS[k]=o[k];return true;}catch(e){return false;}}
