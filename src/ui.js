@@ -41,7 +41,7 @@ const SET_DEF=[
   ['xout','Crosshair outline','check'],['xdot','Centre dot','check'],['xdyn','Movement error (dynamic gap)','check'],
   ['diff','Bot difficulty','select',['easy','normal','hard']],['shadows','Shadow quality','select',['high','low','off']],['scale','Render scale','range',.5,1.5,.05,v=>Math.round(v*100)+'%'],['fps','Show FPS','check'],
   ['#','Mobile'],['touchSens','Touch look speed','range',.2,3,.05,v=>v.toFixed(2)+'×'],['aim','Mobile aim assist','select',['off','low','medium','high']],
-  ['#','Network (optional TURN relay for strict networks)'],['turnUrl','TURN URL(s), comma separated','text'],['turnUser','TURN username','text'],['turnPass','TURN password','text'],['$code']];
+  ['#','Network (optional TURN relay for strict networks)'],['turnUrl','TURN URL(s), or paste the ICE servers list','text'],['turnUser','TURN username','text'],['turnPass','TURN password','text'],['$code']];
 function buildSettings(){const box=$('settings');box.innerHTML='';
   for(const d of SET_DEF){if(d[0]==='#'){const h=document.createElement('h4');h.textContent=d[1];box.appendChild(h);continue;}
     if(d[0]==='$dpi'){const w=document.createElement('div');w.className='dpibox';w.innerHTML=`<div><span>This device's measured DPI</span><b id="devdpi"></b></div><div class="btns"><button class="ghost" id="calbtn">Measure DPI</button><button class="ghost" id="dpireset">Same mouse as PC</button></div><div id="sensinfo"></div>`;box.appendChild(w);
@@ -54,7 +54,7 @@ function buildSettings(){const box=$('settings');box.innerHTML='';
       inp.oninput=()=>{SETTINGS[key]=+inp.value;val.textContent=d[6](+inp.value);applySettings();};}
     else if(type==='color'){inp=document.createElement('input');inp.type='color';inp.value=SETTINGS[key];inp.oninput=()=>{SETTINGS[key]=inp.value;applySettings();};}
     else if(type==='number'||type==='text'){inp=document.createElement('input');inp.type=type;if(type==='number'){inp.min=d[3];inp.max=d[4];inp.step=d[5];}inp.value=SETTINGS[key];if(key==='turnPass')inp.type='password';
-      inp.onchange=()=>{let v=type==='number'?clamp(+inp.value||d[3],d[3],d[4]):inp.value.trim();SETTINGS[key]=v;inp.value=v;applySettings();};}
+      inp.onchange=()=>{let v=type==='number'?clamp(+inp.value||d[3],d[3],d[4]):inp.value.trim();SETTINGS[key]=v;inp.value=v;applySettings();if(key.startsWith('turn'))NET.ui();};}
     else if(type==='check'){inp=document.createElement('input');inp.type='checkbox';inp.checked=!!SETTINGS[key];inp.onchange=()=>{SETTINGS[key]=inp.checked;applySettings();};}
     else{inp=document.createElement('select');for(const o of d[3]){const op=document.createElement('option');op.value=o;op.textContent=o[0].toUpperCase()+o.slice(1);inp.appendChild(op);}inp.value=SETTINGS[key];inp.onchange=()=>{SETTINGS[key]=inp.value;applySettings();};}
     row.appendChild(inp);if(val)row.appendChild(val);box.appendChild(row);}
@@ -79,7 +79,7 @@ function showMenu(on){UI.paused=on;$('menu').classList.toggle('show',on);$('hud'
   $('restart').textContent=online?(NET.role==='host'?'Restart online match':'Leave online match'):'Restart match';
   $('lbl1').textContent=TEAMS[1].name;}
 function startOrResume(){if(Game.mode==='online'){if(Game.phase==='match'){if(NET.role==='host')NET.startMatch();else return;}requestLock();if(TEST)showMenu(false);return;}
-  if(NET.role)NET.leave(true);
+  if(NET.role&&!(NET.role==='host'&&!NET.connected))NET.leave(true);
   if(Game.phase==='menu'||Game.phase==='match'){resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;}requestLock();if(TEST)showMenu(false);}
 function resize(){const st=$('stage'),dpr=Math.min(window.devicePixelRatio||1,2),w=st.clientWidth,h=st.clientHeight;if(!w||!h)return;
   const gl=$('gl'),ov=$('ov'),sc=SETTINGS.scale;const W=Math.max(320,Math.round(w*dpr*sc)),H=Math.max(180,Math.round(h*dpr*sc));
@@ -182,8 +182,10 @@ function boot(){try{R=new Renderer($('gl'));}catch(e){showError(e);return;}
   window.addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe($('stage'));
   initTouch();bindCal();
   $('host').onclick=()=>NET.host();$('join').onclick=()=>NET.join($('joincode').value);$('joincode').addEventListener('keydown',e=>{if(e.key==='Enter')NET.join($('joincode').value);});
-  $('leave').onclick=()=>NET.leave();$('copylink').onclick=()=>{const u=location.origin+location.pathname+'?room='+NET.code;try{navigator.clipboard.writeText(u);}catch(e){}$('copylink').textContent='Link copied!';setTimeout(()=>$('copylink').textContent='Copy invite link',1500);};
+  $('leave').onclick=()=>NET.leave();$('copylink').onclick=()=>{const u=NET.inviteLink();try{navigator.clipboard.writeText(u);}catch(e){}$('copylink').textContent='Link copied!';setTimeout(()=>$('copylink').textContent='Copy invite link',1500);};
   NET.ui();
+  const iceP=(location.search.match(/[?&]ice=([A-Za-z0-9+/_-]+)/)||[])[1];if(iceP){try{NET.extraIce=JSON.parse(decodeURIComponent(escape(atob(iceP.replace(/-/g,'+').replace(/_/g,'/')))));}catch(e){}}
+  $('diagbtn').onclick=()=>NET.diagnose();
   const rm=(location.search.match(/[?&]room=([A-Za-z0-9]{6})/)||[])[1];if(rm){$('joincode').value=rm.toUpperCase();document.querySelector('.tabs button[data-t="t-online"]').click();NET.join(rm);}
   showMenu(true);$('loading').style.display='none';
   window.CLUTCH={Game,MAP,AI,INPUT,SETTINGS,simulate,resetMatch,playerInput,consumeEdges,CAM,R,NET,TOUCH};

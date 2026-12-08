@@ -5,49 +5,79 @@
    The guest reports its hits to the host (favour-the-shooter), the host applies them.            */
 const NET={role:null,code:'',peer:null,conn:null,bc:null,connected:false,buf:[],lastRecv:0,sendT:0,gT:0,jt:0,
   local:/[?&]net=local/.test(location.search),
-  ice(){const s=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}];
-    if(SETTINGS.turnUrl)s.push({urls:SETTINGS.turnUrl.split(',').map(x=>x.trim()).filter(Boolean),username:SETTINGS.turnUser||'',credential:SETTINGS.turnPass||''});return s;},
+  extraIce:null,stg:'',failed:false,
+  parseIce(txt){txt=(txt||'').trim();if(!txt)return[];
+    if(txt[0]==='['||txt[0]==='{'){try{const j=JSON.parse(txt.replace(/([{,]\s*)(urls|username|credential)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*([}\]])/g,'$1'));return Array.isArray(j)?j:[j];}catch(e){return[];}}
+    return[{urls:txt.split(',').map(x=>x.trim()).filter(Boolean),username:SETTINGS.turnUser||'',credential:SETTINGS.turnPass||''}];},
+  userIce(){return this.extraIce||this.parseIce(SETTINGS.turnUrl);},
+  hasRelay(){return this.userIce().some(s=>[].concat(s.urls).some(u=>/^turns?:/.test(u)));},
+  ice(){return[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},...this.userIce()];},
   genCode(){const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint32Array(6));let c='';for(const v of r)c+=A[v%A.length];return c;},
   loadLib(){if(window.Peer)return Promise.resolve();return new Promise((res,rej)=>{const urls=['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];let i=0;
-    const next=()=>{if(i>=urls.length)return rej(new Error('Could not load the networking library. Online play needs an internet connection.'));const s=document.createElement('script');s.src=urls[i++];s.async=true;s.onload=()=>window.Peer?res():next();s.onerror=next;document.head.appendChild(s);};next();});},
+    const next=()=>{if(i>=urls.length)return rej(new Error('Could not download the networking library (jsdelivr and unpkg both blocked or offline). This network may be filtering it.'));const s=document.createElement('script');s.src=urls[i++];s.async=true;s.onload=()=>window.Peer?res():next();s.onerror=next;document.head.appendChild(s);};next();});},
   status(t,kind){const el=$('netstatus');if(el){el.textContent=t;el.className=kind||'';}},
+  stage(st,msg,kind='wait'){if(this.failed)return;this.stg=st;this.status(msg,kind);},
+  fail(msg){this.failed=true;this.status(msg,'bad');},
   ui(){const on=!!this.role;$('hostbox').classList.toggle('active',this.role==='host');$('leave').style.display=on?'':'none';
-    $('roomcode').textContent=this.role==='host'?this.code:'';$('copylink').style.display=this.role==='host'?'':'none';showMenu(UI.paused);},
+    $('roomcode').textContent=this.role==='host'?this.code:'';$('copylink').style.display=this.role==='host'?'':'none';
+    const r=$('relayinfo');if(r)r.textContent=this.hasRelay()?(this.extraIce?'Using the relay from your invite link.':'TURN relay configured: invite links you copy include it.'):'No TURN relay configured (needed on school and other strict networks).';showMenu(UI.paused);},
   peerId(c){return'clutch3-'+c.toLowerCase();},
-  async host(){this.leave(true);this.role='host';this.code=this.genCode();this.status('Creating room…','wait');this.ui();
+  inviteLink(){let u=location.origin+location.pathname+'?room='+this.code;const ice=this.userIce();if(ice.length)u+='&ice='+btoa(unescape(encodeURIComponent(JSON.stringify(ice)))).replace(/=+$/,'');return u;},
+  async host(){this.leave(true);this.role='host';this.failed=false;this.code=this.genCode();this.stage('lib','Loading networking…');this.ui();
     if(this.local){this.openBC();this.ready();return;}
-    try{await this.loadLib();}catch(e){this.status(e.message,'bad');this.role=null;this.ui();return;}
+    try{await this.loadLib();}catch(e){this.fail(e.message);this.role=null;this.ui();return;}
+    this.stage('server','Contacting the matchmaking server…');
+    const srvT=setTimeout(()=>{if(this.role==='host'&&this.stg==='server')this.fail('Cannot reach the matchmaking server (0.peerjs.com). This network is probably blocking it. Try another network (e.g. a phone hotspot) for hosting.');},12000);
     const mk=()=>{const p=this.peer=new Peer(this.peerId(this.code),{config:{iceServers:this.ice()},debug:1});
-      p.on('open',()=>this.ready());
-      p.on('connection',c=>{if(this.connected){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),400);});return;}this.attach(c);});
+      p.on('open',()=>{clearTimeout(srvT);this.ready();});
+      p.on('connection',c=>{if(this.connected){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),400);});return;}this.failed=false;this.stage('ice','A player is joining: opening a direct connection…');this.attach(c);});
       p.on('error',e=>{if(e.type==='unavailable-id'){p.destroy();this.code=this.genCode();mk();}else this.err(e);});
       p.on('disconnected',()=>{if(this.peer===p&&!p.destroyed&&!this.connected)p.reconnect();});};
     mk();},
-  ready(){this.ui();this.status('Room open. Send your friend the code or invite link. Waiting for them to join…','wait');},
-  async join(code){code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==6){this.status('Room codes are 6 characters long.','bad');return;}
-    this.leave(true);this.role='guest';this.code=code;this.status('Connecting to room '+code+'…','wait');this.ui();
-    clearTimeout(this.jt);this.jt=setTimeout(()=>{if(!this.connected&&this.role==='guest')this.status('Still not connected after 15s. Check the code. If it is right, the two networks are blocking a direct link: add a TURN relay under Settings › Network on BOTH devices, then retry.','bad');},15000);
+  ready(){this.ui();this.stage('room','Room open. Send the code or invite link and KEEP THIS TAB OPEN. You can practise vs the bot while you wait.');},
+  async join(code){code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==6){this.fail('Room codes are 6 characters long.');return;}
+    this.leave(true);this.role='guest';this.failed=false;this.code=code;this.stage('lib','Loading networking…');this.ui();
+    clearTimeout(this.jt);this.jt=setTimeout(()=>{if(this.connected||this.role!=='guest'||this.failed)return;
+      const m={lib:'Still downloading the networking library. This network may be filtering it.',
+        server:'Cannot reach the matchmaking server (0.peerjs.com). This network is probably blocking it.',
+        room:'The room exists but no direct link could be made. Your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.',
+        ice:'Still trying to open a direct link. Your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.'}[this.stg]||'Still not connected.';
+      this.fail(m+' Press “Test my network” for details.');},20000);
     if(this.local){this.openBC();this.send({t:'hello',v:3});return;}
-    try{await this.loadLib();}catch(e){this.status(e.message,'bad');this.role=null;this.ui();return;}
+    try{await this.loadLib();}catch(e){this.fail(e.message);this.role=null;this.ui();return;}
+    this.stage('server','Contacting the matchmaking server…');
     const p=this.peer=new Peer({config:{iceServers:this.ice()},debug:1});
-    p.on('open',()=>this.attach(p.connect(this.peerId(code),{reliable:true,serialization:'json'})));
+    p.on('open',()=>{this.stage('room','Looking for room '+code+'…');this.attach(p.connect(this.peerId(code),{reliable:true,serialization:'json'}));});
     p.on('error',e=>this.err(e));},
   openBC(){this.bc=new BroadcastChannel('clutch-'+this.code);this.bc.onmessage=e=>{if(e.data._from!==this.role)this.onMsg(e.data);};},
   attach(c){this.conn=c;c.on('open',()=>{if(this.role==='guest')this.send({t:'hello',v:3});});c.on('data',d=>this.onMsg(d));c.on('close',()=>this.closed());c.on('error',e=>this.err(e));
-    const watch=()=>{const pc=c.peerConnection;if(!pc)return setTimeout(watch,200);pc.addEventListener('iceconnectionstatechange',()=>{const s=pc.iceConnectionState;
-      if(s==='failed')this.status('Direct connection failed: one of the networks blocks peer-to-peer traffic. Add a TURN relay under Settings › Network on both devices and try again.','bad');
-      if(s==='disconnected'&&this.connected)this.status('Connection unstable…','wait');if(s==='connected'&&this.connected)this.status('Connected.','good');});};watch();},
-  err(e){const m={'peer-unavailable':'Room not found. Check the code; the host may have closed it.','network':'Lost contact with the matchmaking server. Check your internet connection.','server-error':'Matchmaking server error. Try again in a moment.','browser-incompatible':'This browser does not support WebRTC.','socket-error':'Could not reach the matchmaking server.','socket-closed':'Matchmaking server connection closed.'}[e&&e.type]||('Network error: '+(e&&(e.message||e.type)));
-    this.status(m,'bad');},
+    const watch=()=>{if(this.conn!==c)return;const pc=c.peerConnection;if(!pc)return setTimeout(watch,200);pc.addEventListener('iceconnectionstatechange',()=>{const st=pc.iceConnectionState;
+      if(st==='checking')this.stage('ice','Room found: opening a direct connection…');
+      if(st==='failed'){this.failed=false;this.fail('Direct connection failed: '+(this.hasRelay()?'even the TURN relay could not be reached. Check the relay details, or try another network.':'your networks block peer-to-peer (common on school Wi-Fi). The HOST needs a TURN relay: Settings › Network, then send a fresh invite link.'));}
+      if(st==='disconnected'&&this.connected)this.status('Connection unstable…','wait');if((st==='connected'||st==='completed')&&this.connected)this.status('Connected.','good');});};watch();},
+  err(e){const m={'peer-unavailable':'Room not found. The host must keep the game tab open with the room showing. Check the code or ask for a new link.','network':'Lost contact with the matchmaking server. This network may be blocking it.','server-error':'The matchmaking server had an error. Try again in a moment.','browser-incompatible':'This browser does not support WebRTC.','socket-error':'Cannot reach the matchmaking server (0.peerjs.com). This network is probably blocking it.','socket-closed':'Matchmaking server connection closed.','webrtc':'WebRTC error while connecting.'}[e&&e.type]||('Network error: '+(e&&(e.message||e.type)));
+    this.fail(m);},
+  // Network self-test: matchmaking server, STUN (public address), TURN relay
+  async diagnose(){const out=$('diag');out.innerHTML='Testing… (about 8 seconds)';const lines=[];const add=(ok,t)=>lines.push(`<div class="${ok===true?'ok':ok===false?'no':'na'}">${ok===true?'✓':ok===false?'✗':'–'} ${t}</div>`);
+    if(!window.RTCPeerConnection){out.innerHTML='<div class="no">✗ This browser has no WebRTC support.</div>';return;}
+    let lib=true;try{await this.loadLib();}catch(e){lib=false;}add(lib,lib?'Networking library downloaded':'Networking library blocked');
+    if(lib){const srv=await new Promise(res=>{let p;const t=setTimeout(()=>{try{p.destroy();}catch(e){}res(false);},7000);try{p=new Peer({debug:0});p.on('open',()=>{clearTimeout(t);p.destroy();res(true);});p.on('error',()=>{clearTimeout(t);try{p.destroy();}catch(e){}res(false);});}catch(e){res(false);}});
+      add(srv,srv?'Matchmaking server reachable':'Matchmaking server BLOCKED on this network');}
+    const types=new Set();try{const pc=new RTCPeerConnection({iceServers:this.ice()});pc.createDataChannel('x');pc.onicecandidate=e=>{if(e.candidate&&e.candidate.candidate){const m=e.candidate.candidate.match(/ typ (\w+)/);if(m)types.add(m[1]);}};
+      await pc.setLocalDescription(await pc.createOffer());await new Promise(r=>setTimeout(r,6000));pc.close();}catch(e){}
+    add(types.has('srflx'),types.has('srflx')?'Public address found (STUN works, UDP allowed)':'No public address (UDP/STUN blocked)');
+    if(this.hasRelay())add(types.has('relay'),types.has('relay')?'TURN relay works':'TURN relay configured but unreachable (check the details)');else add(null,'No TURN relay configured');
+    let verdict=types.has('relay')?'Good: online play should work from this network.':types.has('srflx')?'Direct play works on most home networks, but school/strict Wi-Fi usually needs a TURN relay.':'Online play will fail on this network without a TURN relay.';
+    out.innerHTML=lines.join('')+`<div class="verdict">${verdict}</div>`;},
   send(m){if(this.bc)this.bc.postMessage({...m,_from:this.role});else if(this.conn&&this.conn.open){try{this.conn.send(m);}catch(e){}}},
   leave(silent){if(this.connected)this.send({t:'bye'});clearTimeout(this.jt);try{this.conn&&this.conn.close();}catch(e){}try{this.peer&&this.peer.destroy();}catch(e){}try{this.bc&&this.bc.close();}catch(e){}
-    const was=this.connected;this.conn=this.peer=this.bc=null;this.connected=false;this.role=null;this.buf=[];
+    const was=this.connected;this.conn=this.peer=this.bc=null;this.stg='';this.connected=false;this.role=null;this.buf=[];
     if(Game.mode==='online'){Game.mode='bot';TEAMS[1].name='BOT';Game.phase='menu';Game.fighters=[makeFighter(0),makeFighter(1)];AI.reset();if(document.pointerLockElement)document.exitPointerLock();showMenu(true);}
     if(!silent)this.status(was?'Left the room.':'','');this.ui();},
   closed(){if(!this.role)return;const was=this.connected;this.leave(true);this.status(was?'Your opponent disconnected.':'Connection closed.','bad');if(was)banner('OPPONENT LEFT','THE MATCH HAS ENDED','neutral',4);},
   begin(){Game.mode='online';TEAMS[1].name='RIVAL';Game.winner=-1;Game.score=[0,0];Game.feed=[];this.buf=[];this.lastRecv=performance.now();clearTimeout(this.jt);
     this.status(this.role==='host'?'Player joined! Press DROP IN to play.':'Connected! Press DROP IN to play.','good');this.ui();},
-  startMatch(){if(this.role!=='host'||!this.connected)return;this.begin();this.send({t:'start'});resetMatch();},
+  startMatch(){if(this.role!=='host'||!this.connected)return;const was=Game.phase!=='menu'&&!UI.paused;this.begin();this.send({t:'start'});resetMatch();INPUT.yaw=Game.fighters[0].yaw;INPUT.pitch=0;if(was)banner('PLAYER JOINED','ONLINE MATCH STARTING','win',2.2);SFX.round(true);},
   onMsg(m){this.lastRecv=performance.now();const host=this.role==='host',G2=Game;
     switch(m.t){
       case'hello':if(!host||this.connected)return;this.connected=true;this.startMatch();break;
